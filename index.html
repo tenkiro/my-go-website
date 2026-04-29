@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>パンダと学ぶ囲碁 | はじめての囲碁</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background: #08081a;
+      overflow-x: hidden;
+    }
+
+    /* ─────────────────────────────────────────────────────
+       THREE.JS CANVAS  –  fixed fullscreen, behind everything
+    ───────────────────────────────────────────────────── */
+    #bg-canvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    /* ─────────────────────────────────────────────────────
+       HERO
+    ───────────────────────────────────────────────────── */
+    #hero {
+      position: relative;
+      height: 100vh;
+      min-height: 600px;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    /* Dark-left gradient so text stays readable over any video frame */
+    .hero-overlay {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        100deg,
+        rgba(5, 5, 18, 0.92) 0%,
+        rgba(5, 5, 18, 0.60) 45%,
+        rgba(5, 5, 18, 0.08) 100%
+      );
+      z-index: 0;
+    }
+
+    .hero-content {
+      position: relative;
+      z-index: 1;
+      left: 10%;
+      max-width: 50%;
+      will-change: transform; /* parallax applied in JS */
+    }
+
+    .hero-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: linear-gradient(135deg, #FF6B35, #FF9A6C);
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      padding: 6px 18px;
+      border-radius: 50px;
+      margin-bottom: 22px;
+      box-shadow: 0 4px 18px rgba(255,107,53,0.40);
+    }
+
+    .hero-title {
+      font-family: 'Zen Maru Gothic', 'Noto Sans JP', sans-serif;
+      font-size: clamp(2.5rem, 5.6vw, 5rem);
+      font-weight: 900;
+      color: #fff;
+      line-height: 1.22;
+      margin-bottom: 20px;
+      text-shadow: 0 3px 28px rgba(0,0,0,0.55);
+    }
+
+    .hero-title em {
+      font-style: normal;
+      color: #FFE66D;
+    }
+
+    .hero-tagline {
+      font-size: clamp(0.95rem, 1.65vw, 1.15rem);
+      color: rgba(255,255,255,0.84);
+      line-height: 1.95;
+      margin-bottom: 38px;
+    }
+
+    .hero-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: linear-gradient(135deg, #FF6B35, #FF8C61);
+      color: #fff;
+      font-family: 'Zen Maru Gothic', sans-serif;
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 14px 38px;
+      border-radius: 50px;
+      text-decoration: none;
+      box-shadow: 0 6px 26px rgba(255,107,53,0.44);
+      transition: transform 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    .hero-cta:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 14px 40px rgba(255,107,53,0.54);
+    }
+
+    /* Pointing panda — right side */
+    .hero-panda {
+      position: absolute;
+      right: 2%;
+      bottom: 0;
+      height: 75vh;
+      max-height: 680px;
+      max-width: 45%;
+      object-fit: contain;
+      opacity: 1;
+      z-index: 1;
+      pointer-events: none;
+      animation: float 5.5s ease-in-out infinite;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-16px); }
+    }
+
+    .scroll-hint {
+      position: absolute;
+      bottom: 26px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 2;
+      color: rgba(255,255,255,0.50);
+      font-size: 0.70rem;
+      letter-spacing: 0.14em;
+      text-align: center;
+      animation: hintBob 2.8s ease-in-out infinite;
+    }
+
+    .scroll-hint::after {
+      content: '';
+      display: block;
+      width: 1px;
+      height: 36px;
+      background: linear-gradient(to bottom, rgba(255,255,255,0.50), transparent);
+      margin: 8px auto 0;
+    }
+
+    @keyframes hintBob {
+      0%, 100% { transform: translateX(-50%) translateY(0);   opacity: 0.50; }
+      50%       { transform: translateX(-50%) translateY(6px); opacity: 0.90; }
+    }
+
+    /* ─────────────────────────────────────────────────────
+       SHARED SECTION STYLES
+    ───────────────────────────────────────────────────── */
+    .content-section { position: relative; z-index: 1; }
+
+    .section-label {
+      display: inline-block;
+      font-size: 0.70rem;
+      font-weight: 700;
+      letter-spacing: 0.17em;
+      padding: 5px 16px;
+      border-radius: 50px;
+      margin-bottom: 18px;
+    }
+
+    .label-teal   { background: #4ECDC4; color: #fff; }
+    .label-indigo { background: #5B7FFF; color: #fff; }
+
+    .section-heading {
+      font-family: 'Zen Maru Gothic', 'Noto Sans JP', sans-serif;
+      font-size: clamp(1.75rem, 3.3vw, 2.7rem);
+      font-weight: 900;
+      color: #13112a;
+      line-height: 1.35;
+      margin-bottom: 26px;
+    }
+
+    /* ─────────────────────────────────────────────────────
+       ABOUT
+    ───────────────────────────────────────────────────── */
+    #about {
+      background: linear-gradient(158deg, #FFFCF5 0%, #FFF2E2 100%);
+      padding: 118px 0 108px;
+      overflow: hidden;
+    }
+
+    .about-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 48px;
+      display: flex;
+      align-items: center;
+      gap: 70px;
+    }
+
+    .about-panda-col {
+      flex-shrink: 0;
+      width: auto;
+    }
+
+    .about-panda-col img {
+      height: 40vh;
+      max-height: 360px;
+      max-width: 260px;
+      width: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 8px 22px rgba(0,0,0,0.08));
+    }
+
+    .about-text-col { flex: 1; }
+
+    .about-body {
+      font-size: 1rem;
+      color: #5a5a78;
+      line-height: 2.1;
+    }
+
+    .about-body p + p { margin-top: 16px; }
+
+    .chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 34px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #fff;
+      border-radius: 50px;
+      padding: 9px 20px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: #333;
+      box-shadow: 0 3px 14px rgba(0,0,0,0.07);
+    }
+
+    /* ─────────────────────────────────────────────────────
+       BEGINNER COURSES
+    ───────────────────────────────────────────────────── */
+    #courses {
+      background: linear-gradient(158deg, #F0F5FF 0%, #E3ECFF 100%);
+      padding: 118px 0 138px;
+      overflow: hidden;
+    }
+
+    .courses-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 0 48px;
+    }
+
+    .courses-header {
+      text-align: center;
+      margin-bottom: 8px;
+    }
+
+    .course-panda-figure {
+      display: flex;
+      justify-content: center;
+      margin: 38px 0 54px;
+    }
+
+    .course-panda-figure img {
+      height: 35vh;
+      max-height: 300px;
+      max-width: 90%;
+      width: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 8px 22px rgba(0,0,0,0.08));
+    }
+
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 26px;
+    }
+
+    .course-card {
+      background: #fff;
+      border-radius: 22px;
+      padding: 38px 30px 30px;
+      box-shadow: 0 4px 24px rgba(0,0,70,0.06);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.28s ease, box-shadow 0.28s ease;
+    }
+
+    /* Coloured accent bar pulled from --accent CSS var */
+    .course-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 5px;
+      background: var(--accent);
+    }
+
+    .course-card:hover {
+      transform: translateY(-7px);
+      box-shadow: 0 18px 50px rgba(0,0,70,0.10);
+    }
+
+    .card-lesson {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: var(--accent);
+      margin-bottom: 11px;
+    }
+
+    .card-title {
+      font-family: 'Zen Maru Gothic', 'Noto Sans JP', sans-serif;
+      font-size: 1.28rem;
+      font-weight: 700;
+      color: #13112a;
+      margin-bottom: 11px;
+    }
+
+    .card-desc {
+      font-size: 0.87rem;
+      color: #666;
+      line-height: 1.85;
+      margin-bottom: 26px;
+    }
+
+    .card-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.87rem;
+      font-weight: 700;
+      padding: 9px 24px;
+      border-radius: 50px;
+      text-decoration: none;
+      transition: opacity 0.18s, transform 0.18s;
+    }
+
+    .card-btn:hover { opacity: 0.82; transform: translateY(-2px); }
+
+    /* ─────────────────────────────────────────────────────
+       FOOTER
+    ───────────────────────────────────────────────────── */
+    footer {
+      position: relative;
+      z-index: 1;
+      background: #0c0c22;
+      color: rgba(255,255,255,0.40);
+      text-align: center;
+      padding: 52px 24px;
+      font-size: 0.80rem;
+      line-height: 2.2;
+    }
+
+    footer strong {
+      display: block;
+      color: rgba(255,255,255,0.70);
+      font-family: 'Zen Maru Gothic', sans-serif;
+      font-size: 0.95rem;
+      margin-bottom: 4px;
+    }
+
+    /* ─────────────────────────────────────────────────────
+       PANDA ENTRANCE ANIMATIONS  (IntersectionObserver)
+    ───────────────────────────────────────────────────── */
+    .fade-up {
+      opacity: 0;
+      transform: translateY(50px);
+      transition: opacity 0.85s ease, transform 0.85s ease;
+    }
+
+    .fade-left {
+      opacity: 0;
+      transform: translateX(-50px);
+      transition: opacity 0.85s ease, transform 0.85s ease;
+    }
+
+    .fade-up.in-view,
+    .fade-left.in-view {
+      opacity: 1;
+      transform: translate(0, 0);
+    }
+
+    /* ─────────────────────────────────────────────────────
+       RESPONSIVE
+    ───────────────────────────────────────────────────── */
+    @media (max-width: 900px) {
+      .hero-content { left: 0; max-width: 100%; padding: 0 28px; }
+      .hero-panda   { height: 55vh; max-width: 50%; right: -2%; opacity: 1; }
+
+      .about-inner  { flex-direction: column; padding: 0 28px; gap: 40px; }
+      .about-panda-col { width: 180px; align-self: center; }
+
+      .courses-inner { padding: 0 28px; }
+    }
+
+    @media (max-width: 580px) {
+      .card-grid     { grid-template-columns: 1fr; }
+      .about-inner,
+      .courses-inner { padding: 0 20px; }
+      #about, #courses { padding: 80px 0 90px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- STEP 1: plain fixed video — confirms the file path is correct -->
+  <video id="bg-video" src="0429.mp4" autoplay muted loop playsinline
+    style="position:fixed; top:0; left:0; width:100%; height:100%;
+           object-fit:cover; z-index:-1;"></video>
+
+  <!-- ═══════════════════════════════════════════════════
+       HERO
+  ═════════════════════════════════════════════════════ -->
+  <section id="hero">
+    <div class="hero-overlay"></div>
+
+    <div class="hero-content" id="heroContent">
+      <div class="hero-badge">🎴 囲碁入門サイト</div>
+      <h1 class="hero-title">
+        囲碁、やってみよう。<br>
+        <em>楽しいよ。</em>
+      </h1>
+      <p class="hero-tagline">
+        ルールは意外とシンプル。でも、深みは無限大。<br>
+        はじめての一手、ここから踏み出そう。
+      </p>
+      <a href="#courses" class="hero-cta">レッスンをはじめる →</a>
+    </div>
+
+    <!-- Pointing panda on the right, as if gesturing toward the headline -->
+    <img src="removebg (3).png" alt="指差しパンダ" class="hero-panda">
+    <div class="scroll-hint">スクロール</div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       ABOUT
+  ═════════════════════════════════════════════════════ -->
+  <section id="about" class="content-section">
+    <div class="about-inner">
+
+      <!-- Excited panda with fan — slides in from the left -->
+      <div class="about-panda-col fade-left">
+        <img src="removebg (4).png" alt="うちわを持ったパンダ">
+      </div>
+
+      <div class="about-text-col">
+        <span class="section-label label-teal">このサイトについて</span>
+        <h2 class="section-heading">囲碁って、<br>こんなに楽しい。</h2>
+        <div class="about-body">
+          <p>
+            「囲碁って難しそう…」と思っていませんか？
+            実は、基本のルールは数分で覚えられます。
+            このサイトは、囲碁をまったく知らない方でも
+            楽しく・気軽に学べるよう設計された入門サイトです。
+          </p>
+          <p>
+            碁盤の上に広がる、無限の宇宙。
+            一手一手に込められた駆け引きと創造性。
+            一度踏み込んだらもう抜け出せないくらい、
+            ワクワクが詰まっています！
+          </p>
+        </div>
+        <div class="chip-list">
+          <span class="chip">🐣 完全初心者歓迎</span>
+          <span class="chip">📱 スマホでも学べる</span>
+          <span class="chip">🆓 無料で始められる</span>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       BEGINNER COURSES
+  ═════════════════════════════════════════════════════ -->
+  <section id="courses" class="content-section">
+    <div class="courses-inner">
+
+      <div class="courses-header">
+        <span class="section-label label-indigo">入門コース</span>
+        <h2 class="section-heading">はじめの一歩から<br>ていねいに学ぼう</h2>
+      </div>
+
+      <!-- Panda at the Go board — fades up above the card grid -->
+      <div class="course-panda-figure fade-up">
+        <img src="removebg (5).png" alt="碁盤のパンダ">
+      </div>
+
+      <div class="card-grid">
+
+        <article class="course-card" style="--accent:#FF6B35;">
+          <div class="card-lesson">LESSON 01</div>
+          <h3 class="card-title">囲碁ってなに？</h3>
+          <p class="card-desc">
+            囲碁の歴史や魅力をざっくり紹介。
+            どんなゲームなのか、まずはここから知ろう！
+          </p>
+          <a href="#" class="card-btn">はじめる →</a>
+        </article>
+
+        <article class="course-card" style="--accent:#4ECDC4;">
+          <div class="card-lesson">LESSON 02</div>
+          <h3 class="card-title">碁盤と碁石</h3>
+          <p class="card-desc">
+            碁盤の見方と碁石の基本ルール。
+            道具を知れば、ゲームがもっとわかってくる！
+          </p>
+          <a href="#" class="card-btn">はじめる →</a>
+        </article>
+
+        <article class="course-card" style="--accent:#5B7FFF;">
+          <div class="card-lesson">LESSON 03</div>
+          <h3 class="card-title">はじめての一手</h3>
+          <p class="card-desc">
+            実際に石を置いてみよう。
+            簡単なルールを覚えてゲームを体験しよう！
+          </p>
+          <a href="#" class="card-btn">はじめる →</a>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══════════════════════════════════════════════════
+       FOOTER
+  ═════════════════════════════════════════════════════ -->
+  <footer>
+    <strong>パンダと学ぶ囲碁</strong>
+    <span>すべての棋士の旅は、はじめの一手から始まる。</span>
+  </footer>
+
+  <script>
+    /* ═══════════════════════════════════════════════════════
+       INTERSECTION OBSERVER — panda entrance animations
+    ═══════════════════════════════════════════════════════ */
+    (function () {
+      const io = new IntersectionObserver((entries) => {
+        entries.forEach(e => {
+          if (e.isIntersecting) {
+            e.target.classList.add('in-view');
+            io.unobserve(e.target);
+          }
+        });
+      }, { threshold: 0.18 });
+
+      document.querySelectorAll('.fade-up, .fade-left')
+        .forEach(el => io.observe(el));
+    }());
+  </script>
+
+</body>
+</html>
